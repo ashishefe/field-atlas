@@ -344,3 +344,9 @@ def test_page_counts_only_papers_the_search_missed(tmp_path):
     data=bundle(r,[work(1,added=True),work(2),work(9,added=True)])
     a.atomic_json(tmp_path/'papers.json',data); a.build(r,tmp_path,tmp_path/'x.html')
     assert '"added_by_hand":1' in (tmp_path/'x.html').read_text()
+
+def test_page_does_not_count_an_added_paper_that_was_dropped(tmp_path):
+    r=recipe(add_papers=['W8','W9'],drop_papers=['W9'])
+    data={**bundle(r,[work(1),work(8,added=True),work(9,added=True)]),'total_matching':1}
+    a.atomic_json(tmp_path/'papers.json',data); a.build(r,tmp_path,tmp_path/'x.html')
+    assert '"added_by_hand":1' in (tmp_path/'x.html').read_text()

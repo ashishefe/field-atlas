@@ -32,7 +32,7 @@ details label{margin-top:16px;font-size:17px}
 footer{margin-top:44px;font-size:15px;color:var(--muted)}
 </style></head><body>
 <main><h1 id="title">Collect papers for a field atlas</h1>
-<p id="what">Claude gives you a recipe that says which papers to collect. Paste it below.</p>
+<p id="what">Your AI assistant gives you a recipe that says which papers to collect. Paste it below.</p>
 <form id="collect-form" novalidate>
 <label for="key">Your OpenAlex key</label><input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-note">
 <p class="small" id="key-note">OpenAlex is the free index of research this uses. <a href="https://openalex.org/settings/api" target="_blank" rel="noopener noreferrer">Get a free key</a>. This page sends your key only to OpenAlex. It does not save the key or put it in the file.</p>
@@ -187,7 +187,7 @@ async function collectPapers(r,key,progress,request=fetch,sleep=pause){
 const byId=id=>document.getElementById(id);
 function readRecipe(){
   try{return validateRecipe(JSON.parse(byId('recipe').value));}
-  catch(error){throw error instanceof SyntaxError?Error('The recipe is not valid JSON. Copy it again from Claude.'):error;}
+  catch(error){throw error instanceof SyntaxError?Error('The recipe is not valid JSON. Copy it again from your chat.'):error;}
 }
 function showRecipe(){
   try{const r=readRecipe();byId('title').textContent=r.title;byId('what').textContent=describe(r);document.title='Collect papers: '+r.title;}
@@ -202,7 +202,7 @@ try{
     byId('recipe').value=JSON.stringify(JSON.parse(new TextDecoder().decode(bytes)),null,2);
     byId('recipe-part').open=false;showRecipe();
   }
-}catch(_){byId('error').textContent='This link was cut short or changed when it was copied. Ask Claude for the link again, or paste the recipe below.';}
+}catch(_){byId('error').textContent='This link was cut short or changed when it was copied. Ask in your chat for the link again, or paste the recipe below.';}
 byId('recipe').oninput=showRecipe;
 byId('collect-form').onsubmit=async event=>{
   event.preventDefault();
@@ -210,19 +210,19 @@ byId('collect-form').onsubmit=async event=>{
   const button=byId('collect');
   let recipe,key;
   try{recipe=readRecipe();}
-  catch(error){byId('recipe-part').open=true;byId('error').textContent=byId('recipe').value.trim()?error.message:'Paste the recipe from Claude first.';return;}
+  catch(error){byId('recipe-part').open=true;byId('error').textContent=byId('recipe').value.trim()?error.message:'Paste the recipe from your chat first.';return;}
   key=byId('key').value.trim();
   if(!key){byId('error').textContent='Paste your OpenAlex key first.';return;}
   button.disabled=true;byId('progress').textContent='Asking OpenAlex…';
   try{
     const data=await collectPapers(recipe,key,text=>byId('progress').textContent=text);
-    if(!data.works.length)throw Error('OpenAlex found no papers for this recipe. Ask Claude to change the search phrases.');
+    if(!data.works.length)throw Error('OpenAlex found no papers for this recipe. Ask in your chat for different search phrases.');
     const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
     const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='field-papers.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
     const found=new Set(data.works.flatMap(w=>[shortID(w.id),doiKey(w.doi)]));
     const missing=recipe.add_papers.filter(p=>!found.has(p));
     byId('progress').textContent=`Saved field-papers.json: ${data.works.length.toLocaleString('en')} papers, ${data.institutions.length.toLocaleString('en')} institutions.`+(missing.length?' OpenAlex did not return these under the ID you gave, so check them: '+redact(missing.join(', '),key)+'.':'');
-    byId('next').textContent='Now add this file to your chat with Claude.'+(blob.size>25*1024*1024?' It is over 25 MB, so the chat may refuse it. If so, ask Claude for a smaller recipe.':'');
+    byId('next').textContent='Now add this file to your chat.'+(blob.size>25*1024*1024?' It is over 25 MB, so the chat may refuse it. If so, ask there for a smaller recipe.':'');
   }catch(error){byId('progress').textContent='';byId('error').textContent=redact(error.message||'The collection failed. Try again.',key).replace(/[\r\n]+/g,' ');}
   finally{button.disabled=false;key='';}
 };

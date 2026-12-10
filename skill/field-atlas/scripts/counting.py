@@ -65,6 +65,7 @@ def normalise(text, stopwords=False):
 # OpenAlex lists peer-review letters and data files under the titles of the papers they belong to.
 LETTERS = re.compile(r'(decision letter|author response|editorial evaluation|elife assessment|reviewer report)\b|review for\s*["“‘\']|faculty opinions recommendation', re.I)
 DATA_FILES = re.compile(r'(data from|dataset for|data for):', re.I)
+PROCEEDINGS = re.compile(r'^(the )?proceedings of\b|\binternational (joint )?(conference|symposium|workshop|congress) on\b', re.I)
 ABSTRACT_BOOKS = re.compile(r'(meeting abstracts|book of abstracts|abstracts from the)\b', re.I)
 
 
@@ -85,7 +86,7 @@ def filter_corpus(works):
             reasons['correction'] += 1
         elif kind in {'study-registration', 'trial-registration'} or re.search(r'\b(aea randomized controlled trials|rct registry|clinicaltrials|trial registry|trial registration)\b', name):
             reasons['registration'] += 1
-        elif kind == 'paratext' or ABSTRACT_BOOKS.match(raw):
+        elif kind == 'paratext' or ABSTRACT_BOOKS.match(raw) or (kind == 'book' and PROCEEDINGS.search(raw)):
             reasons['paratext'] += 1
         elif work.get('type') == 'dataset' or DATA_FILES.match(raw):
             reasons['dataset'] += 1
@@ -695,9 +696,12 @@ def unify_cities(institutions):
     for rows in groups.values():
         common = min(Counter(r['geo']['city'] for r in rows).items(), key=lambda x: (-x[1], x[0]))[0]
         split = any(distance(a, b)>100 for i, a in enumerate(rows) for b in rows[:i])
+        regions = Counter(r['geo'].get('region') for r in rows if r['geo'].get('region'))
+        # The main city keeps its plain name: one far namesake should not give "New York, New York".
+        main = next((region for region, n in regions.items() if n >= .75 * sum(regions.values())), None)
         for inst in rows:
             region = inst['geo'].get('region')
-            inst['geo']['city'] = common + (', '+region if split and region else '')
+            inst['geo']['city'] = common + (', '+region if split and region and region != main else '')
     return institutions
 
 

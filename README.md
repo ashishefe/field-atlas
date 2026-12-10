@@ -21,6 +21,10 @@ Claude's own computer cannot reach OpenAlex unless your settings allow it, which
 
 Copy `skill/field-atlas` into `~/.claude/skills/`, and ask for an atlas. Claude tells you where to save your key. Claude collects the papers itself.
 
+## Use it in ChatGPT
+
+It was written for Claude. On 10 December 2026 it installed in ChatGPT as a plugin made from the same zip file. Try a small field first, and [say what breaks](https://github.com/ashishefe/field-atlas/issues).
+
 ## What it costs
 
 OpenAlex gives each free key one dollar of use a day (checked December 2026). An atlas of 5,000 papers uses about five cents.

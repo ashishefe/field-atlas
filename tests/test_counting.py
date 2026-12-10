@@ -178,3 +178,20 @@ def test_one_recent_paper_does_not_move_a_person():
     def on(year, *ids): return work(publication_year=year,authorships=[{'author': {'id':'A1','display_name':'One Person'},'institutions': [{'id': i} for i in ids]}])
     assert assign_homes([on(2016,'I9'),on(2017,'I9'),on(2018,'I9'),on(2024,'I1'),on(2024,'I1'),on(2026,'I2')],{})[0]['A1']=='I1'
     assert assign_homes([on(2024,'I1'),on(2026,'I2')],{})[0]['A1']=='I2'
+
+
+def test_proceedings_volumes_are_not_papers_but_books_are():
+    from counting import filter_corpus
+    rows = [work(id=f'W{i}', type='book', doi=f'10.1/{i}', primary_location=None, display_name=t) for i, t in enumerate([
+        'Proceedings of the Twenty-Eighth International Joint Conference on Artificial Intelligence',
+        'The Fifth International Conference on Distributed Artificial Intelligence', 'Automation Anxiety: Why and How to Save Work'])]
+    assert [w['id'] for w in filter_corpus(rows)[0]] == ['W2']
+
+
+def test_the_main_city_keeps_its_plain_name():
+    from counting import unify_cities
+    ny = {f"N{i}": {"id": f"N{i}", "display_name": "x", "country_code": "US", "geo": {"city": "New York", "region": "New York", "latitude": 40.7, "longitude": -74.0}} for i in range(5)}
+    ny["N5"] = {"id": "N5", "display_name": "x", "country_code": "US", "geo": {"city": "New York", "region": None, "latitude": 40.7, "longitude": -74.0}}
+    far = {"F": {"id": "F", "display_name": "x", "country_code": "US", "geo": {"city": "New York", "region": "Texas", "latitude": 32.1, "longitude": -95.7}}}
+    cities = {k: v["geo"]["city"] for k, v in unify_cities({**ny, **far}).items()}
+    assert cities["F"] == "New York, Texas" and {cities[k] for k in ny} == {"New York"}

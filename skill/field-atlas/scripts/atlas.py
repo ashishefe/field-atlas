@@ -450,7 +450,7 @@ def build(recipe, work, out=None):
     # Search rows precede additions, including requested papers already in the search.
     search_works = data['works'][:min(data['total_matching'], recipe['max_papers'])]
     atlas['meta']['search_kept'] = len(search_works)
-    atlas['meta']['added_by_hand'] = len(data['works'])-len(search_works)
+    atlas['meta']['added_by_hand'] = sum(w['id'].rsplit('/',1)[-1] not in recipe['drop_papers'] for w in data['works'][len(search_works):])
     atlas['meta']['authorships_truncated'] = sum(w.get('is_authors_truncated',False) for w in data['works'])
     lowest = min((w.get('cited_by_count') or 0 for w in search_works),default=0)
     atlas['meta']['lowest_citations'] = lowest

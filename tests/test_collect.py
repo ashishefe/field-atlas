@@ -41,7 +41,7 @@ def test_collect_csp_no_storage_and_key_in_memory():
     assert 'name="referrer" content="no-referrer"' in page
     assert "connect-src https://api.openalex.org" in page and "redirect: 'follow'" not in page
     assert 'localStorage' not in page and 'sessionStorage' not in page
-    assert 'Now add this file to your chat with Claude' in page and '25 MB' in page
+    assert 'Now add this file to your chat.' in page and '25 MB' in page
 
 
 def test_collect_fetch_parity_with_cap_additions_and_lineage(tmp_path):
