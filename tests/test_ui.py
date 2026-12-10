@@ -1,0 +1,211 @@
+from pathlib import Path
+import subprocess
+ROOT=Path(__file__).resolve().parents[1]
+ASSETS=ROOT/'skill/field-atlas/assets'
+def run_js(tmp_path,code):
+    path=tmp_path/'assertions.js';path.write_text(code)
+    result=subprocess.run(['node','tests/ui-harness.js',str(path)],cwd=ROOT,capture_output=True,text=True)
+    assert result.returncode==0,result.stderr
+
+def test_citation_default_and_papers_control(tmp_path):
+    run_js(tmp_path, """
+      papers=[{h:['U','V'],c:100},{h:['U'],c:10}];
+      const h=hubStats({id:'U'},[0,1]);
+      assert.equal(h.citations,60);
+      assert.equal(rankMetric(h),60);
+      papers=[{h:['U'],c:1},{h:['U'],c:1},{h:['U'],c:90}];filtered=[0,1,2];
+      assert.equal(rankPeople([{id:'a',papers:[0,1],citations:2},{id:'b',papers:[2],citations:90}])[0].id,'b');
+      nodes.rank.value='papers';
+      assert.equal(rankMetric(h),2);
+      assert.equal(rankPeople([{id:'a',papers:[0,1],citations:2},{id:'b',papers:[2],citations:90}])[0].id,'a');
+    """)
+    html=(ASSETS / 'page.html').read_text()
+    assert 'id="rank"' in html and 'Ranked by' in html
+    assert 'Bigger circles draw more citations' in html
+
+def test_accent_case_search_hub_paper_and_person(tmp_path):
+    run_js(tmp_path, """
+      atlas={meta:{first_year:2016,last_year:2026}};
+      personById={A:{name:'Réne Writer'}}; hubById={U:{name:'Université de Paris'}};
+      nodes.search.value='WRITER';
+      assert.equal(matches({title:'Robots',a:['A'],h:['U'],y:2025,t:[]}),true);
+      nodes.search.value='UNIVERSITE';
+      assert.equal(matches({title:'Robots',a:[],h:['U'],y:2025,t:[]}),true);
+      nodes.search.value='economie';
+      assert.equal(matches({title:'Économie and robots',a:[],h:[],y:2025,t:[]}),true);
+      assert.equal(foldSearch('Réne Writer'),'rene writer');
+    """)
+
+def test_singular_rows_papers_and_shared_counts(tmp_path):
+    run_js(tmp_path, """
+      const hub=hubButton({id:'U',name:'Hub',citations:1,raw:1});
+      assert.match(hub,/1 citation</); assert.match(hub,/1 paper</);
+      papers=[{h:['U'],c:1}];filtered=[0];
+      const person=personRow({id:'A',name:'Author',papers:[0],citations:1});
+      assert.match(person,/1 citation</); assert.match(person,/1 paper</);
+      papers=[{id:'P',title:'Study',y:2026,c:1}];
+      assert.match(paperList([0]),/1 citation</);
+      assert.equal(quantity(0,'paper'),'0 papers');
+      assert.equal(quantity(1,'person','people'),'1 person');
+    """)
+
+def test_choices_appear_only_when_they_matter(tmp_path):
+    run_js(tmp_path, """
+      $('more-choices').hidden=true;
+      showChoices();assert.equal(choiceCount(),0);assert.equal(nodes['start-over'].hidden,true);
+      assert.equal(nodes['country-text'].textContent,'anywhere');assert.equal(nodes['more-toggle'].textContent,'More choices');
+      nodes.country.value='IN'; nodes.theme.value='0'; nodes.search.value=' robots ';
+      nodes.time.value='5'; nodes.notable.checked=true;
+      showChoices(); assert.equal(choiceCount(),5); assert.equal(nodes['start-over'].hidden,false);
+      assert.equal(nodes['more-toggle'].textContent,'More choices (2 on)');
+      atlas={hubs:[{country_code:'IN',city:'Pune',papers:[0]},{country_code:'IN',city:'Delhi',papers:[1]},{country_code:'SG',city:'Singapore',papers:[2]}]};
+      nodes.country.value='';updateCities();assert.equal(nodes['city-part'].hidden,true);
+      nodes.country.value='IN';updateCities();assert.equal(nodes['city-part'].hidden,false);
+      nodes.country.value='SG';updateCities();assert.equal(nodes['city-part'].hidden,true);
+    """)
+    html=(ASSETS / 'page.html').read_text()
+    assert '<span id="city-part" hidden>' in html and '<div id="more-choices" hidden>' in html
+
+def test_search_matches_word_starts_and_initials_and_opens_the_right_list(tmp_path):
+    run_js(tmp_path, """
+      assert.equal(startsWord('Robin Test','mit'),false);assert.equal(startsWord('Test, Robin','robin'),true);
+      assert.equal(hubMatches('Massachusetts Institute of Technology','mit'),true);
+      assert.equal(hubMatches('London School of Economics and Political Science','lse'),true);
+      assert.equal(hubMatches('Harvard University','mit'),false);
+      atlas={hubs:[{name:'Massachusetts Institute of Technology'},{name:'Stanford University'}],people:[{name:'Robin Example'},{name:'Mit Person'}]};
+      assert.equal(viewForSearch('mit'),'hubs');assert.equal(viewForSearch('example'),'people');
+      assert.equal(viewForSearch('stanf'),'hubs');assert.equal(viewForSearch('wage polarization'),'papers');
+    """)
+
+def test_concentration_row_panel_and_plain_tooltips(tmp_path):
+    run_js(tmp_path, """
+      papers=[{title:'Leading paper',h:['U','V'],a:['A'],c:90,t:[]},{title:'Other paper',h:['U'],a:['B'],c:5,t:[]}];
+      atlas={author_names:{A:'First Researcher',B:'Other Researcher'},themes:[]};
+      const h=hubStats({id:'U',name:'Hub',children:[],people:[]},[0,1]);
+      assert.equal(h.topPaperShare,.9);assert.equal(h.topPerson.name,'First Researcher');assert.equal(h.topPerson.share,.9);
+      assert.match(hubButton(h),/90% from one paper/);assert.equal(hubButton({...h,topPaperShare:.2}).includes('one paper'),false);
+      viewHubs=[h];hubById={U:h};openHub('U',false);
+      assert.match(nodes['panel-content'].innerHTML,/90% of them come from one paper/);
+      assert.match(nodes['panel-content'].innerHTML,/Leading paper/);
+      assert.match(nodes['panel-content'].innerHTML,/Most belong to papers by First Researcher/);
+      const zero=hubStats({id:'Z'},[]);assert.equal(zero.topPaperShare,0);
+    """)
+
+def test_people_totals_and_ranking_follow_all_active_paper_filters(tmp_path):
+    run_js(tmp_path, """
+      atlas={meta:{first_year:2016,last_year:2026}};
+      hubById={U:{country_code:'IN',city:'Pune'},V:{country_code:'US',city:'Boston'}};
+      papers=[{id:'W2991532994',title:'Robots',y:2019,h:['V'],a:['A'],t:[0],n:true,c:1090},
+              {id:'W7118352593',title:'AI',y:2026,h:['U'],a:['B'],t:[1],n:false,c:2},
+              {id:'new',title:'AI',y:2026,h:['U'],a:['A'],t:[1],n:true,c:1}];
+      const people=[{id:'A',name:'First',papers:[0,2],citations:1091},{id:'B',name:'Other',papers:[1],citations:2}];
+      const refresh=()=>{filtered=papers.map((p,i)=>matches(p)?i:-1).filter(i=>i>=0);};
+      refresh();assert.equal(rankPeople(people)[0].id,'A');
+      nodes.time.value='5';refresh();assert.equal(rankPeople(people)[0].id,'B');
+      assert.match(personRow(people[0]),/1 citation<small>1 paper/);
+      nodes.time.value='all';nodes.theme.value='1';refresh();assert.equal(rankPeople(people)[0].id,'B');
+      nodes.theme.value='';nodes.country.value='IN';refresh();assert.equal(rankPeople(people)[0].id,'B');
+      nodes.country.value='';nodes.city.value='Pune';refresh();assert.equal(rankPeople(people)[0].id,'B');
+      nodes.city.value='';nodes.notable.checked=true;nodes.time.value='5';refresh();
+      assert.equal(rankPeople(people).length,1);assert.equal(rankPeople(people)[0].id,'A');
+      personById={A:{...people[0],funders:{},coauthors:[],awards:[]}};openPerson('A',false);
+      assert.match(nodes['panel-content'].innerHTML,/1,091 citations across 2 papers in this atlas/);
+      assert.match(nodes['panel-content'].innerHTML,/1 paper with 1 citation fits your choices/);
+    """)
+
+def test_map_area_tracks_value_relative_to_largest_hub_and_big_circles_draw_first(tmp_path):
+    run_js(tmp_path, """
+      const hubs=[{id:'small',citations:1},{id:'large',citations:10000},{id:'medium',citations:2500}];
+      assert.equal(markerHubs(hubs).map(h=>h.id).join(','),'large,medium,small');
+      assert.equal(markerRadius(0),3);assert.equal(markerRadius(10000),28);
+      assert.equal(markerRadius(2500),15.5);
+      assert.ok(markerRadius(1)<3.3);
+      assert.equal(hubs[0].id,'small');
+    """)
+    js=(ASSETS/'app.js').read_text()
+    assert 'for(const h of markerHubs(viewHubs))' in js
+    assert 'radius:markerRadius(rankMetric(h))' in js
+    assert 'fillOpacity:.3' in js
+
+def test_one_researcher_message_includes_exact_seventy_percent(tmp_path):
+    run_js(tmp_path, """
+      atlas={author_names:{A:'Seven Paper Author'},themes:[]};
+      papers=Array.from({length:10},(_,i)=>({title:'Paper '+i,h:['U','V','W'],a:[i<7?'A':'B'],c:1,t:[]}));
+      const h=hubStats({id:'U',name:'Hub',children:[],people:[]},papers.map((p,i)=>i));
+      viewHubs=[h];hubById={U:h};openHub('U',false);
+      assert.match(nodes['panel-content'].innerHTML,/Most belong to papers by Seven Paper Author/);
+    """)
+
+
+def test_storage_and_history_failures_are_harmless(tmp_path):
+    run_js(tmp_path,"""
+      history.replaceState=()=>{throw Error('sandbox history')};
+      localStorage.setItem=()=>{throw Error('sandbox storage')};
+      setDark(true);writeAddress();
+      assert.equal(nodes.dark.title,'');
+    """)
+
+
+def test_inline_page_resources_and_malicious_data(tmp_path):
+    import json,re
+    from html.parser import HTMLParser
+    import atlas as a
+    from test_atlas import recipe,bundle,work
+    r=recipe(title='A <title> & "quote"',description='</script><img src=https://evil.invalid/x>',topic_groups={'Heat <img onerror=x>':['T1']})
+    (tmp_path/'papers.json').write_text(json.dumps(bundle(r,[work(display_name='</script><img src=https://evil.invalid/x>') ])))
+    out=a.build(r,tmp_path,tmp_path/'check.html');text=out.read_text()
+    class Loads(HTMLParser):
+        def handle_starttag(self,tag,attrs):
+            attrs=dict(attrs)
+            if tag in ['script','img','iframe','object','link']:
+                for key in ['src','href','data']:
+                    if key in attrs: assert attrs[key].startswith(('data:','#')),(tag,attrs)
+    Loads().feed(text)
+    assert '<title>A &lt;title&gt; &amp; &quot;quote&quot;</title>' in text
+    match=re.search(r'<script id="atlas-data" type="application/json">([\s\S]*?)</script>',text)
+    assert match and '<' not in match[1]
+    assert json.loads(match[1])['atlas']['meta']['title']==r['title']
+    assert all(url.startswith(('data:','#')) for url in re.findall(r'url\([\"\']?([^\)\"\']+)',(ASSETS/'leaflet.css').read_text()))
+    assert "connect-src 'none'" in text and 'noscript' in text
+
+
+def test_full_bootstrap_with_sandboxed_storage_and_history(tmp_path):
+    import json
+    import atlas as a
+    from test_atlas import recipe,work,institution
+    from counting import assemble,pack_public
+    atlas,papers,_=assemble([work(),work(2)],{'I1':institution()},recipe(),'2026-12-10',2)
+    atlas['meta'].update(authorships_truncated=0,lowest_citations=98)
+    packed,rows=pack_public(atlas,papers)
+    data=json.dumps({'atlas':packed,'papers':rows})
+    code=r'''
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const nodes={};
+const node=id=>nodes[id]??=( {value:'',checked:false,textContent:'',innerHTML:'',hidden:false,options:[],
+  classList:{toggle(){},contains(){return false},add(){}},setAttribute(){},getAttribute(){return ''},
+  replaceChildren(...items){this.options=items.flatMap(i=>i.items||[i]);},addEventListener(){}} );
+node('time').value='all';node('rank').value='citations';node('atlas-data').textContent=DATA;
+const context=vm.createContext({console,URL,URLSearchParams,setTimeout,clearTimeout,window:{},
+  location:{search:'',pathname:'/atlas.html',hash:''}, history:{replaceState(){throw Error('blocked')}},
+  localStorage:{getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}},
+  getComputedStyle:()=>({getPropertyValue:()=>''}),Option:function(text,value){return {textContent:text,value};},
+  document:{getElementById:node,documentElement:{dataset:{}},body:node('body'),addEventListener(){},querySelectorAll:()=>[],
+    createElement:()=>({items:[],append(...items){this.items.push(...items)}})},
+  fetch:()=>{throw Error('network request')}});
+vm.runInContext(fs.readFileSync('skill/field-atlas/assets/app.js','utf8'),context);
+assert.equal(nodes.status.textContent,'2 papers, 1 institution');
+assert.match(nodes.list.innerHTML,/Reef University/);assert.match(nodes['counting-content'].innerHTML,/in their title or abstract/);
+assert.equal(nodes['count-people'].textContent,'1');
+console.log('bootstrap passed');
+'''.replace('DATA',json.dumps(data))
+    result=subprocess.run(['node','-e',code],cwd=ROOT,capture_output=True,text=True)
+    assert result.returncode==0,result.stderr
+
+
+def test_explicit_addition_without_known_year_shows_in_all_years(tmp_path):
+    run_js(tmp_path,"""
+      atlas={meta:{first_year:2016,last_year:2026}};
+      const paper={id:'W1',title:'Study',y:null,a:[],h:[],t:[],n:false};
+      assert.equal(matches(paper),true);
+      nodes.time.value='5';assert.equal(matches(paper),false);
+    """)
