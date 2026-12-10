@@ -35,6 +35,7 @@ OpenAlex gives each free key one dollar of use a day (checked December 2026). An
 - When authors come from four institutions, each institution gets a quarter of the paper's citations. Each author gets all of them.
 - A person is listed if they have two papers in the atlas, or one with at least 500 citations and no more than ten authors.
 - A person's institution is the one named most often on their papers from the last three years they published, so it can be out of date. Many people have more than one; the page shows one.
+- In fields where the head of a group signs papers last, such as biology, the page can list likely group leaders first: people who are last author on two or more papers. It is a guess from the order of names, so check a person's website before you write to them. It is off unless you or your assistant turn it on, and it does not suit economics or mathematics, where names usually go in alphabetical order.
 - Two author profiles are joined when they share an ORCID, or when their names match and they share a co-author. The second rule can join two people who are not the same.
 
 Every page carries its own "How we counted" section.
