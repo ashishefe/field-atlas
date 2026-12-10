@@ -20,19 +20,26 @@ const hubMatches = (name, query) => startsWord(name,query) || (/^[a-z]{3,6}$/.te
 const FORMER = {bengaluru:'Bangalore',mumbai:'Bombay',kolkata:'Calcutta',chennai:'Madras',pune:'Poona',mysuru:'Mysore',mangaluru:'Mangalore',puducherry:'Pondicherry',
   thiruvananthapuram:'Trivandrum',kochi:'Cochin',gurugram:'Gurgaon',vadodara:'Baroda',varanasi:'Benares',prayagraj:'Allahabad',kozhikode:'Calicut',beijing:'Peking',guangzhou:'Canton',
   yangon:'Rangoon','ho chi minh city':'Saigon',kyiv:'Kiev',odesa:'Odessa',kharkiv:'Kharkov',lviv:'Lvov'};
-const cityNames = city => [foldSearch(city),foldSearch(String(city || '').split(',')[0]),foldSearch(FORMER[foldSearch(city)])].filter(Boolean);
-// Only whole city names count, so "salt" does not bring in Salt Lake City. "IISER Pune" and "Pune, India" work too.
-const placeMatches = (h, query) => {
-  if(!h || !query)return false;
-  if(hubMatches(h.name,query))return true;
-  const country=foldSearch(h.country);
-  for(const place of [h,...(h.campuses || [])])for(const city of cityNames(place.city)) {
-    if(!wholeWord(query,city))continue;
-    const rest=` ${query} `.replace(` ${city} `,' ').trim();
-    if(!rest || rest===country || hubMatches(h.name,rest))return true;
-  }
-  return Boolean(country) && query.endsWith(' '+country) && hubMatches(h.name,query.slice(0,-country.length-1));
+const COUNTRY = {US:['USA','US','U.S.A.','U.S.','America'],GB:['UK','U.K.','Great Britain','Britain','England','Scotland','Wales','Northern Ireland'],CZ:['Czech Republic'],TR:['Turkey'],KR:['Korea'],AE:['UAE']};
+const cityNames = city => {
+  const name=foldSearch(String(city || '').split(',')[0]);
+  return [...new Set([foldSearch(city),name,foldSearch(FORMER[name]),...(name==='washington' ? ['washington dc','washington d c'] : [])])].filter(Boolean).sort((a,b)=>b.length-a.length);
 };
+// "Boston, USA" is asked as "boston", and "Utrecht, Netherlands" as "utrecht", for places in that country.
+const withoutCountry = (h, query) => {
+  const full=foldSearch(h.country);
+  for(const name of [full,full.replace(/^the /,''),...(COUNTRY[h.country_code] || []).map(foldSearch)].sort((a,b)=>b.length-a.length))
+    if(name && query.endsWith(' '+name))return query.slice(0,-name.length-1).replace(/ the$/,'');
+  return query;
+};
+// Only whole city names count, so "salt" does not bring in Salt Lake City. "IISER Pune" works too.
+const cityMatches = (h, query) => Boolean(h) && Boolean(query) && [...new Set([query,withoutCountry(h,query)])].some(asked=>
+  [h,...(h.campuses || [])].some(place=>cityNames(place.city).some(city=>{
+    if(!wholeWord(asked,city))return false;
+    const rest=` ${asked} `.replace(` ${city} `,' ').trim();
+    return !rest || hubMatches(h.name,rest);
+  })));
+const placeMatches = (h, query) => Boolean(h) && Boolean(query) && (hubMatches(h.name,query) || hubMatches(h.name,withoutCountry(h,query)) || cityMatches(h,query));
 const oa = id => `https://openalex.org/${encodeURIComponent(id)}`;
 const fundingLabel = 'Funders named on their papers. This is past funding, not a list of open calls.';
 let atlas, papers = [], hubById = {}, personById = {}, funderById = {}, map, markers, selected, filtered = [], viewHubs = [];
@@ -277,6 +284,9 @@ function render() {
   viewPeople=(leadersOnly() ? rankLeaders : rankPeople)(atlas.people.filter(p=>!geoActive || (hubById[p.home] && geoMatch(hubById[p.home]))));
   if(query) {
     if(leadersOnly()) {
+      // A search for a city or an institution lists the leaders based there, not those who write with them.
+      const there=viewHubs.some(h=>cityMatches(h,query)) || (viewHubs.some(h=>placeMatches(h,query)) && !papers.some(p=>startsWord(p.title,query)));
+      if(there)viewPeople=viewPeople.filter(p=>placeMatches(hubById[p.home],query) || wholeWord(p.name,query));
       const listed=new Set(viewPeople.map(p=>p.id));
       viewPeople=[...rankPeople(atlas.people.filter(p=>!listed.has(p.id) && wholeWord(p.name,query) && (!geoActive || (hubById[p.home] && geoMatch(hubById[p.home]))))),...viewPeople];
     }
@@ -311,7 +321,7 @@ function renderList() {
   $('who-order').textContent=leadersOnly() && !$('search').value.trim() ? ', most papers led first' : '';
   $('rank-part').hidden=view==='papers' || (choosable && leadersOnly());
   const all={hubs:viewHubs,people:viewPeople,papers:viewPapers.slice().sort((a,b)=>papers[b].c-papers[a].c)}[view], shown=all.slice(0,listLimit);
-  const noun={hubs:'institutions',people:choosable && leadersOnly() ? 'group leaders' : 'people',papers:'papers'}[view];
+  const noun={hubs:'institutions',people:choosable && leadersOnly() && viewPeople.every(p=>p.visibleLed) ? 'group leaders' : 'people',papers:'papers'}[view];
   if(!all.length) { $('list').innerHTML=`<p class="empty">No ${noun} here. ${noun==='group leaders' ? 'Show everyone, or try a wider choice above.' : 'Try a wider choice above, or look under another heading.'}</p>`;return; }
   $('list').innerHTML=(view==='papers' ? paperList(shown) : `<ol class="rows">${shown.map(x=>view==='hubs' ? hubButton(x) : personRow(x)).join('')}</ol>`)
     + (all.length>listLimit ? `<button type="button" class="more" id="more-rows">Show ${Math.min(40,all.length-listLimit)} more ${noun}</button>` : '');
@@ -319,7 +329,7 @@ function renderList() {
 }
 function personRow(p, inPanel = false) {
   p=p.visiblePapers ? p : personStats(p);
-  return `<li class="row"><div><button type="button" data-person="${esc(p.id)}">${esc(p.name)}</button>${selected?.kind==='hub' && selected.id===p.home && inPanel ? '' : `<small>${esc(hubById[p.home]?.name || 'Institution not recorded')}</small>`}</div><span class="numbers">${p.visibleLed ? `${quantity(p.visibleLed.length,'paper')} led<small>of ${fmt(p.visiblePapers.length)} ${inPanel ? 'in this atlas' : 'here'}${latest(p.visibleLed) ? `, latest ${latest(p.visibleLed)}` : ''}</small>` : `${quantity(p.visibleCitations,'citation')}<small>${quantity(p.visiblePapers.length,'paper')}</small>`}</span></li>`;
+  return `<li class="row"><div><button type="button" data-person="${esc(p.id)}">${esc(p.name)}</button>${selected?.kind==='hub' && selected.id===p.home && inPanel ? '' : `<small>${esc(hubById[p.home]?.name || 'Institution not recorded')}</small>`}</div><span class="numbers">${p.visibleLed ? `${quantity(p.visibleLed.length,'paper')} led<small>of ${fmt(p.visiblePapers.length)} ${!inPanel ? 'here' : choiceCount() ? 'that fit your choices' : 'in this atlas'}${latest(p.visibleLed) ? `, latest ${latest(p.visibleLed)}` : ''}</small>` : `${quantity(p.visibleCitations,'citation')}<small>${quantity(p.visiblePapers.length,'paper')}</small>`}</span></li>`;
 }
 function paperList(indices) {
   return `<ol class="paper-list">${indices.map(i=>papers[i]).sort((a,b)=>b.c-a.c).map(p=>{

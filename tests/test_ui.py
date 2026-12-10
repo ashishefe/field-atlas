@@ -295,3 +295,39 @@ def test_leader_rows_handle_missing_years_and_panels(tmp_path):
       assert.doesNotMatch(nodes['panel-content'].innerHTML,/most recently in/);
       openHub('U',false);assert.match(nodes['panel-content'].innerHTML,/of 5 in this atlas/);
     """)
+
+def test_usual_country_names_work_after_a_city(tmp_path):
+    run_js(tmp_path,"""
+      const at=(city,country,country_code)=>({name:'Some University',city,country,country_code});
+      for(const [h,q] of [[at('Boston','United States','US'),'Boston, USA'],[at('Oxford','United Kingdom','GB'),'Oxford, UK'],[at('Edinburgh','United Kingdom','GB'),'Edinburgh, Scotland'],
+        [at('Utrecht','The Netherlands','NL'),'Utrecht, Netherlands'],[at('Utrecht','The Netherlands','NL'),'Utrecht, The Netherlands'],[at('Prague','Czechia','CZ'),'Prague, Czech Republic'],
+        [at('Istanbul','Türkiye','TR'),'Istanbul, Turkey'],[at('Washington','United States','US'),'Washington, D.C.'],[at('Washington','United States','US'),'Washington DC'],[at('Boston','United States','US'),'Some University, USA']])
+        assert.ok(placeMatches(h,foldSearch(q)),q);
+      assert.ok(!placeMatches(at('Cambridge','United States','US'),foldSearch('Cambridge, UK')));
+    """)
+
+PLACES=LEADERS+"""
+  const V={id:'V',name:'Coral Institute',city:'Leeds',country:'United Kingdom',country_code:'GB',people:['M'],papers:[2,3],children:[]};
+  U.city='Pune';atlas.hubs.push(V);hubById.V=V;personById.M.home='V';for(const i of [2,3])papers[i].h=['U','V'];
+"""
+
+def test_a_city_search_lists_only_leaders_based_there(tmp_path):
+    run_js(tmp_path,PLACES+"""
+      const ids=q=>{nodes.search.value=q;render();return viewPeople.map(p=>p.id).join();};
+      assert.equal(ids('Pune'),'L');assert.equal(ids('Leeds'),'M');assert.equal(ids('Reef University'),'L');
+      papers[0].title='Coral heat';assert.equal(ids('coral'),'M,L');
+    """)
+
+def test_mixed_lists_are_called_people(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      U.city='Pune';personById.S.name='Sam Pune';listLimit=1;nodes.search.value='Pune';render();
+      assert.match(nodes.list.innerHTML,/Show 2 more people/);
+      personById.S.name='Sam Student';render();assert.match(nodes.list.innerHTML,/Show 1 more group leaders/);
+    """)
+
+def test_panel_totals_say_when_choices_narrow_them(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      nodes.time.value='5';render();openHub('U',false);
+      assert.match(nodes['panel-content'].innerHTML,/of 3 that fit your choices/);
+      assert.doesNotMatch(nodes['panel-content'].innerHTML,/in this atlas/);
+    """)
