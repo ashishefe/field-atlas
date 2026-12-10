@@ -23,7 +23,7 @@ Copy `skill/field-atlas` into `~/.claude/skills/`, and ask for an atlas. Claude 
 
 ## Use it in ChatGPT
 
-It was written for Claude. On 10 December 2026 it installed in ChatGPT as a plugin made from the same zip file. Try a small field first, and [say what breaks](https://github.com/ashishefe/field-atlas/issues).
+It was written for Claude, and it runs in ChatGPT too. Give ChatGPT's Plugin Creator the same zip file and ask it to make a plugin. On 10 December 2026 that plugin built an atlas of kidney organoid research, with 604 papers. Try a small field first, and [say what breaks](https://github.com/ashishefe/field-atlas/issues).
 
 ## What it costs
 
