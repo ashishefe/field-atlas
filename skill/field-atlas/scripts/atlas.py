@@ -58,7 +58,7 @@ def validate_recipe(value):
         raise AtlasError('The recipe must be a JSON object.')
     defaults = {'description': '', 'search_in': 'title_and_abstract', 'from_year': date.today().year-10,
                 'to_year': date.today().year, 'max_papers': 5000, 'only_fields': [], 'add_papers': [],
-                'expect_people': [], 'drop_topics': [], 'drop_papers': [], 'topic_groups': {}, 'contact': ''}
+                'expect_people': [], 'drop_topics': [], 'drop_papers': [], 'topic_groups': {}, 'contact': '', 'last_author_leads': False}
     if set(value)-set(defaults)-{'title', 'search'}:
         raise AtlasError('The recipe contains an unknown setting; use only the documented recipe keys.')
     r = {**defaults, **value}
@@ -76,6 +76,8 @@ def validate_recipe(value):
     for key in ('from_year', 'to_year'):
         if type(r[key]) is not int or not 1 <= r[key] <= 9999:
             raise AtlasError(f'{key} must be a whole year between 1 and 9999.')
+    if type(r['last_author_leads']) is not bool:
+        raise AtlasError('last_author_leads must be true or false.')
     if r['from_year'] > r['to_year']:
         raise AtlasError('from_year must be no later than to_year.')
     if type(r['max_papers']) is not int or not 1 <= r['max_papers'] <= 10000:
@@ -474,13 +476,19 @@ def build(recipe, work, out=None):
             print(f'  {item["name"]}: {item["citations"]:g} citations')
     print(f'People merged: {counting["people_merged"]}. Papers without an institution: {counting["papers_without_institutions"]}.')
     print(f'OpenAlex cut the author list short on {atlas["meta"]["authorships_truncated"]} papers.')
+    leaders = [p['id'] for p in sorted(atlas['people'],key=lambda p: (-len(p.get('led') or []),-sum(papers[i]['c'] for i in p.get('led') or []),p['id'])) if len(p.get('led') or [])>=2]
+    if leaders:
+        names = {p['id']: p['name'] for p in atlas['people']}
+        print(f'Likely group leaders (last author on two or more papers): {len(leaders)}. First ten: '+', '.join(names[i] for i in leaders[:10]))
     for expected in recipe['expect_people']:
         people = [p for p in atlas['people'] if compatible_names(expected,p['name'])]
         matches = [p['name'] for p in people]
         surname = (name_parts(expected) or (None,))[0]
         near = [p['name'] for p in atlas['people'] if surname and (name_parts(p['name']) or (None,))[0]==surname]
         for p in people:
-            print(f'{p["name"]}: {len(p["papers"])} papers, {p["citations"]:g} citations. Most cited here:')
+            led = leaders.index(p['id'])+1 if p['id'] in leaders else 0
+            place = f' Number {led} of {len(leaders)} likely group leaders, by papers led.' if led else ' Not among the likely group leaders.' if recipe['last_author_leads'] else ''
+            print(f'{p["name"]}: {len(p["papers"])} papers, {p["citations"]:g} citations, number {atlas["people"].index(p)+1} of {len(atlas["people"])} by citations.{place} Most cited here:')
             for paper in sorted((papers[i] for i in p['papers']),key=lambda w: -w['c'])[:3]: print(f'  {paper["y"]} {cut(paper["title"],100)}')
         if not matches: print(f'{expected}: '+('not found'+('; surname matches: '+', '.join(near) if near else '')))
     print('Search cap: '+(f'hit; kept the most cited search papers, down to {lowest} citations.' if atlas['meta']['cap_hit'] else 'not hit.'))

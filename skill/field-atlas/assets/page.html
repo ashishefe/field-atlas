@@ -14,7 +14,7 @@
 <form id="filters" aria-label="Choose what the atlas shows">
 <div class="ask-row">
 <p class="ask">Research from <span class="pick"><span class="pick-text" id="country-text" aria-hidden="true">anywhere</span><select id="country" aria-label="Country"><option value="">anywhere</option></select></span><span id="city-part" hidden>, in <span class="pick"><span class="pick-text" id="city-text" aria-hidden="true">any city</span><select id="city" aria-label="City"><option value="">any city</option></select></span></span>, on <span class="pick"><span class="pick-text" id="theme-text" aria-hidden="true">any topic</span><select id="theme" aria-label="Topic"><option value="">any topic</option></select></span></p>
-<input id="search" type="search" aria-label="Find a person, institution or paper" placeholder="Find a person, institution or paper" autocomplete="off">
+<input id="search" type="search" aria-label="Find a person, institution, city or paper" placeholder="Find a person, place or paper" autocomplete="off">
 </div>
 <div class="meta-row"><p id="status" role="status" aria-live="polite">Loading the atlas…</p>
 <button type="button" id="more-toggle" aria-expanded="false" aria-controls="more-choices">More choices</button>
@@ -28,6 +28,7 @@
 <div class="workspace"><section class="map-wrap" aria-label="World map of institutions"><div id="map" aria-label="Institutions on a world map. The same institutions appear in the list below."></div><p class="map-note" id="map-note">Bigger circles draw more citations. Click one to see its people and papers.</p></section>
 <aside id="panel" aria-label="Details" hidden><button id="close" class="panel-close" type="button" aria-label="Close details" title="Close details">×</button><div id="panel-content"></div></aside></div>
 <section id="results" aria-label="Ranked lists"><div class="list-heading"><div class="views" role="group" aria-label="Show a list of"><button type="button" data-view="hubs" aria-pressed="true">Institutions <span id="count-hubs"></span></button><button type="button" data-view="people" aria-pressed="false">People <span id="count-people"></span></button><button type="button" data-view="papers" aria-pressed="false">Papers <span id="count-papers"></span></button></div>
+<p id="who-part" hidden>Show <span class="pick"><span class="pick-text" id="who-text" aria-hidden="true">likely group leaders</span><select id="who" form="filters" aria-label="Which people to show"><option value="leaders">likely group leaders</option><option value="everyone">everyone</option></select></span><span id="who-order"></span></p>
 <p id="rank-part">Ranked by <span class="pick"><span class="pick-text" id="rank-text" aria-hidden="true">citations</span><select id="rank" form="filters" aria-label="Rank by"><option value="citations">citations</option><option value="papers">number of papers</option></select></span></p></div>
 <div id="list"><p class="empty">Loading the lists…</p></div></section>
 <details id="counting"><summary>How we counted</summary><div id="counting-content"><p>Loading…</p></div></details>

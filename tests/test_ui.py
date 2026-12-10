@@ -209,3 +209,89 @@ def test_explicit_addition_without_known_year_shows_in_all_years(tmp_path):
       assert.equal(matches(paper),true);
       nodes.time.value='5';assert.equal(matches(paper),false);
     """)
+
+
+LEADERS="""
+  atlas={meta:{first_year:2016,last_year:2026,last_author_leads:true},hubs:[],people:[],themes:[]};
+  papers=[{id:'p0',y:2018,c:500,h:['U'],a:['S','L'],t:[]},{id:'p1',y:2020,c:1,h:['U'],a:['S','L'],t:[]},{id:'p2',y:2025,c:1,h:['U'],a:['L','M'],t:[]},{id:'p3',y:2026,c:9,h:['U'],a:['L','M'],t:[]},{id:'p4',y:2026,c:0,h:['U'],a:['S','L'],t:[]}];
+  atlas.people=[{id:'S',name:'Sam Student',home:'U',papers:[0,1,4],led:[]},{id:'L',name:'Lee Head',home:'U',papers:[0,1,2,3,4],led:[0,1,4]},{id:'M',name:'Mo Head',home:'U',papers:[2,3],led:[2,3]}];
+  for(const p of atlas.people){p.funders={};p.coauthors=[];p.awards=[];p.citations=1;personById[p.id]=p;}
+  const U={id:'U',name:'Reef University',country_code:'IN',country:'India',people:['S','L','M'],papers:[0,1,2,3,4],children:[]};atlas.hubs=[U];hubById.U=U;
+  view='people';nodes.who={...nodes.who,value:'leaders'};
+"""
+
+def test_group_leaders_come_first_and_can_be_switched_off(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      render();assert.equal(viewPeople.map(p=>p.id).join(),'L,M');
+      assert.match(nodes.list.innerHTML,/3 papers led<small>of 5 here, latest 2026/);
+      assert.equal(nodes['who-part'].hidden,false);assert.equal(nodes['rank-part'].hidden,true);
+      nodes.who.value='everyone';render();assert.equal(viewPeople.length,3);assert.equal(nodes['rank-part'].hidden,false);
+    """)
+
+def test_search_looks_through_everyone(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      nodes.search.value='Student';render();assert.equal(viewPeople[0].id,'S');assert.equal(nodes['who-part'].hidden,true);
+    """)
+
+def test_years_filter_counts_only_papers_led_in_those_years(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      nodes.time.value='5';render();assert.equal(viewPeople.map(p=>p.id).join(),'M,L');
+    """)
+
+def test_institution_and_person_panels_name_the_leaders(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      render();openHub('U',false);const html=nodes['panel-content'].innerHTML;
+      assert.ok(html.indexOf('Likely group leaders')<html.lastIndexOf('Lee Head'));assert.ok(html.indexOf('Other people')<html.indexOf('Sam Student'));
+      openPerson('L',false);assert.match(nodes['panel-content'].innerHTML,/last author on 3 of these papers, most recently in 2026/);
+    """)
+
+def test_without_the_setting_nothing_changes(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      atlas.meta.last_author_leads=false;render();assert.equal(viewPeople.length,3);assert.equal(nodes['who-part'].hidden,true);
+    """)
+
+def test_city_search_finds_people_there_under_old_and_new_names(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      U.city='Bengaluru';
+      for(const q of ['Bangalore','Bengaluru']){
+        nodes.search.value=q;render();
+        assert.equal(viewHubs.length,1,q);assert.equal(viewPeople.map(p=>p.id).join(),'L,M',q);
+        assert.equal(nodes['who-part'].hidden,false);assert.equal(viewForSearch(foldSearch(q)),'hubs');
+      }
+      nodes.search.value='Chennai';render();assert.equal(viewHubs.length,0);
+      U.city='Pune';U.campuses=[{city:'Mumbai',papers:[0]}];nodes.search.value='Bombay';render();assert.equal(viewHubs.length,1);
+    """)
+
+def test_a_city_that_begins_someones_name_keeps_the_leaders(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      U.city='Pune';personById.S.name='Puneeth Student';
+      const ids=q=>{nodes.search.value=q;render();return viewPeople.map(p=>p.id).join();};
+      assert.equal(ids('Pune'),'L,M');assert.equal(nodes['who-part'].hidden,false);
+      assert.equal(ids('Puneeth')[0],'S');assert.equal(nodes['who-part'].hidden,true);
+      personById.S.name='Sam Pune';assert.equal(ids('Pune'),'S,L,M');
+    """)
+
+def test_place_search_takes_long_initials_and_place_names_together(tmp_path):
+    run_js(tmp_path,"""
+      const j={name:'Jawaharlal Nehru Centre for Advanced Scientific Research',city:'Bengaluru',country:'India'};
+      for(const q of ['jncasr','jncasr bangalore','bengaluru india','nehru india'])assert.ok(placeMatches(j,q),q);
+      const i={name:'Indian Institute of Science Education and Research Pune',city:'Pune',country:'India'};
+      for(const q of ['iiser pune','pune india','iiser'])assert.ok(placeMatches(i,q),q);
+      for(const q of ['iiser mohali','science bangalore'])assert.ok(!placeMatches(i,q),q);
+      assert.ok(placeMatches({name:'Cooper Union',city:'New York, NY',country:'United States'},'new york'));
+    """)
+
+def test_topic_words_do_not_match_the_start_of_a_city(tmp_path):
+    run_js(tmp_path,"""
+      assert.ok(!placeMatches({name:'University of Utah',city:'Salt Lake City'},'salt'));
+      assert.ok(!placeMatches({name:'University of Miami',city:'Coral Gables'},'coral'));
+      assert.ok(placeMatches({name:'University of Utah',city:'Salt Lake City'},'salt lake city'));
+    """)
+
+def test_leader_rows_handle_missing_years_and_panels(tmp_path):
+    run_js(tmp_path,LEADERS+"""
+      for(const p of papers)p.y=null;render();
+      assert.match(nodes.list.innerHTML,/<small>of 5 here<\\/small>/);openPerson('L',false);
+      assert.doesNotMatch(nodes['panel-content'].innerHTML,/most recently in/);
+      openHub('U',false);assert.match(nodes['panel-content'].innerHTML,/of 5 in this atlas/);
+    """)

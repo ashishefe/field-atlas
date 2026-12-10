@@ -195,3 +195,33 @@ def test_the_main_city_keeps_its_plain_name():
     far = {"F": {"id": "F", "display_name": "x", "country_code": "US", "geo": {"city": "New York", "region": "Texas", "latitude": 32.1, "longitude": -95.7}}}
     cities = {k: v["geo"]["city"] for k, v in unify_cities({**ny, **far}).items()}
     assert cities["F"] == "New York, Texas" and {cities[k] for k in ny} == {"New York"}
+
+
+def test_papers_led_are_those_signed_last():
+    from counting import assemble
+    a, b, c = ('A1', 'Robin Leader', None), ('A2', 'Student Writer', None), ('A3', 'Reef Research Consortium', None)
+    rows = [work(1, authorships=authors(b, a)), work(2, display_name='Other coral heat', authorships=authors(b, a)),
+            work(3, display_name='Alone with corals', authorships=authors(a)), work(4, display_name='Signed by a body', authorships=authors(a, b, c)),
+            work(5, display_name='Cut short at a hundred', authorships=authors(b, a), is_authors_truncated=True)]
+    atlas, papers, _ = assemble(rows, {'I1': institution()}, recipe(last_author_leads=True), '2026-12-10', 5)
+    led = {p['name']: sorted(papers[i]['id'] for i in p['led']) for p in atlas['people']}
+    assert led == {'Robin Leader': ['W1', 'W2'], 'Student Writer': []}
+    assert atlas['meta']['last_author_leads'] is True
+    plain, _, _ = assemble(rows, {'I1': institution()}, recipe(), '2026-12-10', 5)
+    assert all('led' not in p for p in plain['people'])
+
+
+def test_a_last_author_without_a_profile_leads_nothing_for_others():
+    from counting import assemble
+    rows = [work(i, display_name=f'Coral heat {w}', authorships=authors(('A1', 'Robin Middle', None)) * 1 + [{'author': {'id': None, 'display_name': 'Unknown Head'}, 'institutions': []}]) for i, w in [(1, 'one'), (2, 'two')]]
+    atlas, _, _ = assemble(rows, {'I1': institution()}, recipe(last_author_leads=True), '2026-12-10', 2)
+    assert atlas['people'][0]['led'] == []
+
+
+def test_two_editions_of_one_paper_are_one_paper_led():
+    from counting import assemble
+    b, a = ('A2', 'Student Writer', None), ('A1', 'Robin Leader', None)
+    rows = [work(i, display_name='Coral reef response to extreme heat', doi=f'10.1234/{i}', authorships=authors(b, a)) for i in (1, 2)]
+    atlas, papers, _ = assemble(rows, {'I1': institution()}, recipe(last_author_leads=True), '2026-12-10', 2)
+    assert len(papers) == 2
+    assert [len(p['led']) for p in atlas['people'] if p['name'] == 'Robin Leader'] == [1]

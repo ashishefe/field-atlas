@@ -48,7 +48,10 @@ Optional settings:
 | `max_papers` | Default 5,000, most cited first. The limit is 10,000. |
 | `add_papers` | DOIs of papers that must be in, whatever the search finds. The page says how many you added. |
 | `drop_topics`, `drop_papers`, `topic_groups` | Step 3. |
+| `last_author_leads` | `true` lists likely group leaders first. Use it only where the head of a group signs papers last. See below. |
 | `contact` | An email or web address for corrections, shown on the page. Ask before adding one. |
+
+**Group leaders.** A student looking for a lab needs the people who run groups, and a plain list buries them among their co-authors. In biology, medicine, chemistry and most laboratory sciences the head of a group usually signs last. There, set `last_author_leads` to `true`: the page then opens its people list with everyone who is last author on two or more papers, and a reader can switch to everyone. Leave it out where authors go in alphabetical order, as in economics, mathematics and much of theoretical computer science and physics, or where most papers have one author, as in the humanities. Habits are mixed in ecology and some other fields. If you are unsure, ask the person how authors are ordered in their field. You can change this after collecting the papers.
 
 ## 2. Collect the papers
 
@@ -93,7 +96,7 @@ Run `python3 SKILL/scripts/atlas.py build WORK/recipe.json --work WORK --out WOR
 
 Check the report before you hand over the page:
 
-- Look at each person in `expect_people`. The report gives the number of their papers here and the three most cited. Being there is not enough: if a leading person has only a few papers, or their best-known paper is missing, the search is too narrow. Ask the person which papers they would expect, find the phrases those papers use, and collect again. If someone is missing altogether, OpenAlex may spell the name another way.
+- Look at each person in `expect_people`. The report gives the number of their papers here, the three most cited, and how far down the people list they come. A person ranked 500th is in the data, but no reader will find them by scrolling. Being there is not enough: if a leading person has only a few papers, or their best-known paper is missing, the search is too narrow. Ask the person which papers they would expect, find the phrases those papers use, and collect again. If someone is missing altogether, OpenAlex may spell the name another way.
 - Do the top ten institutions and people make sense? Look at what puts a surprising one there. Often it is one huge paper.
 - Did the search hit the limit? Then recent papers are missing, because the limit keeps the most cited.
 
@@ -105,6 +108,7 @@ Tell them once, in your own words:
 
 - OpenAlex makes mistakes. It splits one person into two, joins two people with the same name, and gets some workplaces wrong.
 - Citations favour older papers and bigger fields. The order is a way to find people. It does not say whose work is better.
+- If the page lists likely group leaders, that is a guess from the order of authors. It misses people who have just started a group.
 - It knows nothing about open positions, internships or current funding calls.
 
 If they spot an error, fix the recipe and build again. Never edit the numbers by hand.

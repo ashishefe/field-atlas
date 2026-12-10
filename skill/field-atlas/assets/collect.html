@@ -59,7 +59,7 @@ const object=value=>value!==null && typeof value==='object' && !Array.isArray(va
 function validateRecipe(value) {
   if(!object(value))throw Error('The recipe must be a JSON object.');
   const year=new Date().getFullYear();
-  const defaults={description:'',search_in:'title_and_abstract',from_year:year-10,to_year:year,max_papers:5000,only_fields:[],add_papers:[],expect_people:[],drop_topics:[],drop_papers:[],topic_groups:{},contact:''};
+  const defaults={description:'',search_in:'title_and_abstract',from_year:year-10,to_year:year,max_papers:5000,only_fields:[],add_papers:[],expect_people:[],drop_topics:[],drop_papers:[],topic_groups:{},contact:'',last_author_leads:false};
   if(Object.keys(value).some(k=>!Object.hasOwn(defaults,k) && !['title','search'].includes(k)))throw Error('The recipe contains an unknown setting; use only the documented recipe keys.');
   const r={...defaults,...value};
   for(const key of ['title','description','contact','search_in'])if(typeof r[key]!=='string' || (key==='title' && !r[key].trim()))throw Error(key+' must be text'+(key==='title'?' and cannot be empty.':'.'));
@@ -68,6 +68,7 @@ function validateRecipe(value) {
   r.search=[...new Set(r.search.map(cleanPhrase))];
   if(!['title','title_and_abstract'].includes(r.search_in))throw Error('search_in must be title or title_and_abstract.');
   for(const key of ['from_year','to_year'])if(!Number.isInteger(r[key]) || r[key]<1 || r[key]>9999)throw Error(key+' must be a whole year between 1 and 9999.');
+  if(typeof r.last_author_leads!=='boolean')throw Error('last_author_leads must be true or false.');
   if(r.from_year>r.to_year)throw Error('from_year must be no later than to_year.');
   if(!Number.isInteger(r.max_papers) || r.max_papers<1 || r.max_papers>10000)throw Error('max_papers must be a whole number from 1 to 10000.');
   const names=Object.fromEntries(Object.entries(FIELDS).map(([id,name])=>[name.toLowerCase(),id]));

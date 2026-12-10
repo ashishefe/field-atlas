@@ -350,3 +350,15 @@ def test_page_does_not_count_an_added_paper_that_was_dropped(tmp_path):
     data={**bundle(r,[work(1),work(8,added=True),work(9,added=True)]),'total_matching':1}
     a.atomic_json(tmp_path/'papers.json',data); a.build(r,tmp_path,tmp_path/'x.html')
     assert '"added_by_hand":1' in (tmp_path/'x.html').read_text()
+
+def test_last_author_leads_is_on_or_off():
+    assert recipe()['last_author_leads'] is False and recipe(last_author_leads=True)['last_author_leads'] is True
+    with pytest.raises(a.AtlasError): recipe(last_author_leads='yes')
+
+def test_report_says_where_an_expected_person_ranks(tmp_path, capsys):
+    r=recipe(expect_people=['Researcher One'],last_author_leads=True)
+    a.atomic_json(tmp_path/'papers.json',bundle(r)); a.build(r,tmp_path,tmp_path/'x.html')
+    assert 'number 1 of 1 by citations' in capsys.readouterr().out
+
+def test_link_leaves_out_settings_the_collector_does_not_use():
+    assert a.collect_link(recipe(last_author_leads=True))==a.collect_link(recipe())

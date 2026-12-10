@@ -250,6 +250,7 @@ def merge_people(works):
                     by_id = {i['id']: i for i in auths[target].get('institutions', []) if i.get('id')}
                     by_id.update({i['id']: i for i in auth.get('institutions', []) if i.get('id')})
                     auths[target]['institutions'] = list(by_id.values())
+                    auths[target]['last'] = auths[target].get('last') or auth.get('last')
                 else:
                     auths[target] = auth
             else:
@@ -744,6 +745,10 @@ def assemble(works, institutions, recipe, fetched_on, total_matching):
     works = [{**w, 'authorships': [{**a, 'institutions': [i for i in a.get('institutions') or [] if i.get('id') in institutions]}
                                    for a in w.get('authorships') or []]} for w in works]
     retained, exclusions = filter_corpus(works)
+    # Mark who signed last before people merge, which moves authors without a profile to the end.
+    for w in retained:
+        for i, auth in enumerate(w['authorships']):
+            auth['last'] = 0 < i == len(w['authorships'])-1 and not w.get('is_authors_truncated')
     retained, people_report = merge_people(retained)
     papers, counting = merge_works(retained)
     counting.update(people_report)
@@ -786,9 +791,15 @@ def assemble(works, institutions, recipe, fetched_on, total_matching):
             author = auth.get('author') or {}
             if author.get('id'):
                 authors[author['id']] = author
+        leads = {a['author']['id'] for a in p.get('authorships', []) if a.get('last') and (a.get('author') or {}).get('id')}
         for aid in ids:
-            row = people_rows.setdefault(aid, {'papers': [], 'eligible_single': False, 'fractional': 0., 'citations': 0, 'funders': Counter(), 'coauthors': Counter(), 'awards': Counter(), 'award_details': {}})
+            row = people_rows.setdefault(aid, {'papers': [], 'led': [], 'led_titles': set(), 'eligible_single': False, 'fractional': 0., 'citations': 0, 'funders': Counter(), 'coauthors': Counter(), 'awards': Counter(), 'award_details': {}})
             row['papers'].append(ix)
+            # Two editions of one paper, such as the German and English ones, count once.
+            title = title_key(p.get('display_name')) or ix
+            if aid in leads and title not in row['led_titles']:
+                row['led_titles'].add(title)
+                row['led'].append(ix)
             row['eligible_single'] |= compact[-1]['c'] >= 500 and len(p.get('authorships', [])) <= 10
             row['fractional'] += 1/len(ids)
             row['citations'] += compact[-1]['c']
@@ -801,7 +812,7 @@ def assemble(works, institutions, recipe, fetched_on, total_matching):
         if len(row['papers']) < 2 and not row['eligible_single']:
             continue
         people.append({'id': short(aid), 'name': authors[aid].get('display_name') or short(aid), 'orcid': authors[aid].get('orcid'), 'home': short(homes.get(aid)),
-                       'papers': row['papers'], 'fractional': round(row['fractional'], 6), 'citations': row['citations'], 'notable': row['citations']>=1000,
+                       'papers': row['papers'], **({'led': row['led']} if recipe['last_author_leads'] else {}), 'fractional': round(row['fractional'], 6), 'citations': row['citations'], 'notable': row['citations']>=1000,
                        'funders': {short(f): n for f, n in row['funders'].items()}, 'awards': [{**row['award_details'][a], 'papers': n} for a, n in row['awards'].most_common()],
                        'coauthors': [{'id': short(a), 'name': authors.get(a, {}).get('display_name') or short(a), 'papers': n} for a, n in sorted(row['coauthors'].items(), key=lambda x: (-x[1], x[0]))[:8]]})
     people.sort(key=lambda p: (-p['citations'], -len(p['papers']), p['id']))
@@ -826,7 +837,7 @@ def assemble(works, institutions, recipe, fetched_on, total_matching):
             'first_year': min([recipe['from_year']]+[p['y'] for p in compact if isinstance(p['y'], int)]), 'last_year': max([recipe['to_year']]+[p['y'] for p in compact if isinstance(p['y'], int)]),
             'search': {k: recipe[k] for k in ('search', 'search_in', 'from_year', 'to_year', 'only_fields', 'max_papers', 'add_papers')},
             'total_matching': total_matching, 'search_kept': sum(not w.get('added') for w in works), 'cap_hit': total_matching > recipe['max_papers'],
-            'drop_topics': len(recipe['drop_topics']), 'drop_papers': len(recipe['drop_papers']), 'grouped': bool(recipe['topic_groups'])}
+            'drop_topics': len(recipe['drop_topics']), 'drop_papers': len(recipe['drop_papers']), 'grouped': bool(recipe['topic_groups']), 'last_author_leads': recipe['last_author_leads']}
     return {'meta': meta, 'hubs': hubs, 'people': people, 'themes': themes, 'funders': [{**f, 'id': short(f['id'])} for f in funders], 'counting': counting,
             'author_names': {short(aid): a.get('display_name') or short(aid) for aid, a in sorted(authors.items())}}, compact, counting
 

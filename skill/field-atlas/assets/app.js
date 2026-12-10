@@ -15,7 +15,24 @@ const startsWord = (text, query) => ` ${foldSearch(text)}`.includes(` ${query}`)
 const wholeWord = (text, query) => ` ${foldSearch(text)} `.includes(` ${query} `);
 // "mit", "lse" and "nyu" find institutions by their initials.
 const initials = name => String(name || '').split(/[\s,-]+/).filter(w=>/^\p{Lu}/u.test(w)).map(w=>foldSearch(w)[0]).join('');
-const hubMatches = (name, query) => startsWord(name,query) || (/^[a-z]{3,5}$/.test(query) && initials(name).startsWith(query));
+const hubMatches = (name, query) => startsWord(name,query) || (/^[a-z]{3,6}$/.test(query) && initials(name).startsWith(query));
+// Cities answer to their older names too.
+const FORMER = {bengaluru:'Bangalore',mumbai:'Bombay',kolkata:'Calcutta',chennai:'Madras',pune:'Poona',mysuru:'Mysore',mangaluru:'Mangalore',puducherry:'Pondicherry',
+  thiruvananthapuram:'Trivandrum',kochi:'Cochin',gurugram:'Gurgaon',vadodara:'Baroda',varanasi:'Benares',prayagraj:'Allahabad',kozhikode:'Calicut',beijing:'Peking',guangzhou:'Canton',
+  yangon:'Rangoon','ho chi minh city':'Saigon',kyiv:'Kiev',odesa:'Odessa',kharkiv:'Kharkov',lviv:'Lvov'};
+const cityNames = city => [foldSearch(city),foldSearch(String(city || '').split(',')[0]),foldSearch(FORMER[foldSearch(city)])].filter(Boolean);
+// Only whole city names count, so "salt" does not bring in Salt Lake City. "IISER Pune" and "Pune, India" work too.
+const placeMatches = (h, query) => {
+  if(!h || !query)return false;
+  if(hubMatches(h.name,query))return true;
+  const country=foldSearch(h.country);
+  for(const place of [h,...(h.campuses || [])])for(const city of cityNames(place.city)) {
+    if(!wholeWord(query,city))continue;
+    const rest=` ${query} `.replace(` ${city} `,' ').trim();
+    if(!rest || rest===country || hubMatches(h.name,rest))return true;
+  }
+  return Boolean(country) && query.endsWith(' '+country) && hubMatches(h.name,query.slice(0,-country.length-1));
+};
 const oa = id => `https://openalex.org/${encodeURIComponent(id)}`;
 const fundingLabel = 'Funders named on their papers. This is past funding, not a list of open calls.';
 let atlas, papers = [], hubById = {}, personById = {}, funderById = {}, map, markers, selected, filtered = [], viewHubs = [];
@@ -113,10 +130,10 @@ function showChoices() {
   $('start-over').hidden=choiceCount()===0;
 }
 // The address remembers the choices, so a reload keeps them and a link can open on one country.
-const ADDRESS = {country:'country', city:'city', theme:'topic', time:'years', search:'find', rank:'rank'};
+const ADDRESS = {country:'country', city:'city', theme:'topic', time:'years', search:'find', rank:'rank', who:'people'};
 function writeAddress() {
   const q=new URLSearchParams();
-  for(const [id,key] of Object.entries(ADDRESS)) { const v=$(id).value.trim();if(v && v!=='all' && v!=='citations')q.set(key,v); }
+  for(const [id,key] of Object.entries(ADDRESS)) { const v=$(id).value.trim();if(v && v!=='all' && v!=='citations' && v!=='leaders' && (id!=='who' || atlas.meta.last_author_leads))q.set(key,v); }
   if($('notable').checked)q.set('standout','1');
   if(view!=='hubs')q.set('list',view);
   const text=q.toString();try { history.replaceState(null,'',(text ? '?'+text : location.pathname)+location.hash); } catch (_) {}
@@ -126,7 +143,7 @@ function readAddress() {
     const v=q.get(ADDRESS[id]);
     if(v && [...$(id).options].some(o=>o.value===v)) $(id).value=v; else $(id).selectedIndex=0;
   };
-  pick('country');updateCities();pick('city');pick('theme');pick('time');pick('rank');
+  pick('country');updateCities();pick('city');pick('theme');pick('time');pick('rank');pick('who');
   $('search').value=q.get('find') || '';
   $('notable').checked=q.get('standout')==='1';
   $('more-choices').hidden=!($('notable').checked || $('time').value!=='all');
@@ -139,7 +156,7 @@ function viewForSearch(query) {
   if(query.length<3) return 'hubs';
   if(atlas.hubs.some(h=>wholeWord(h.name,query) || (hubMatches(h.name,query) && !startsWord(h.name,query)))) return 'hubs';
   if(atlas.people.some(p=>wholeWord(p.name,query))) return 'people';
-  if(atlas.hubs.some(h=>startsWord(h.name,query))) return 'hubs';
+  if(atlas.hubs.some(h=>placeMatches(h,query))) return 'hubs';
   return atlas.people.some(p=>startsWord(p.name,query)) ? 'people' : 'papers';
 }
 function controls() {
@@ -169,6 +186,7 @@ function controls() {
     if(e.target.id==='country' || e.target.id==='city' || empty) zoomToChoice();
   });
   $('rank').addEventListener('input', () => { resetList();render(); });
+  $('who').addEventListener('input', () => { resetList();render(); });
   $('filters').addEventListener('reset', () => setTimeout(() => {
     resetList();view='hubs';viewChosen=false;updateCities();render();zoomToChoice();$('country').focus();
   }, 0));
@@ -180,7 +198,7 @@ function matches(p) {
   const first = time === 'all' ? atlas.meta.first_year : atlas.meta.last_year - Number(time) + 1;
   if((p.y == null ? time !== 'all' : p.y < first || p.y > atlas.meta.last_year) || ($('notable').checked && !p.n)) return false;
   if(theme !== '' && !p.t.includes(Number(theme))) return false;
-  if(query && !startsWord(p.title,query) && !p.h.some(h=>hubMatches(hubById[h]?.name,query)) && !p.a.some(a=>startsWord(personById[a]?.name || atlas.author_names?.[a],query))) return false;
+  if(query && !startsWord(p.title,query) && !p.h.some(h=>placeMatches(hubById[h],query)) && !p.a.some(a=>startsWord(personById[a]?.name || atlas.author_names?.[a],query))) return false;
   return true;
 }
 function geoMatch(h) {
@@ -219,6 +237,20 @@ function personStats(p, matching=activePersonIndices()) {
   const visiblePapers=p.papers.filter(i=>matching.has(i) && (!p.id || !papers[i].a || papers[i].a.includes(p.id)));
   return {...p,visiblePapers,visibleCitations:visiblePapers.reduce((sum,i)=>sum+papers[i].c,0)};
 }
+// In fields where the head of the group signs last, two such papers make a likely group leader.
+const leads = p => (p.led || []).length>=2;
+// A search for someone by name looks through everyone. A search for a place keeps the leaders.
+const canChooseLeaders = () => {
+  const query=foldSearch($('search').value);
+  return Boolean(atlas?.meta?.last_author_leads) && (!query || atlas.hubs.some(h=>placeMatches(h,query)) || !atlas.people.some(p=>startsWord(p.name,query)));
+};
+const leadersOnly = () => $('who').value!=='everyone' && canChooseLeaders();
+function rankLeaders(people) {
+  const matching=activePersonIndices(), cites=p=>p.visibleLed.reduce((sum,i)=>sum+papers[i].c,0);
+  return people.filter(leads).map(p=>({...personStats(p,matching),visibleLed:p.led.filter(i=>matching.has(i))})).filter(p=>p.visibleLed.length)
+    .sort((a,b)=>b.visibleLed.length-a.visibleLed.length || cites(b)-cites(a) || a.id.localeCompare(b.id));
+}
+const latest = indices => Math.max(...indices.map(i=>papers[i].y || 0));
 function rankPeople(people) {
   const matching=activePersonIndices();
   return people.map(p=>personStats(p,matching)).filter(p=>p.visiblePapers.length).sort((a,b)=>(
@@ -242,12 +274,16 @@ function render() {
   const inPlace=new Set(viewHubs.flatMap(h=>h.visiblePapers));
   viewPapers=filtered.filter(i=>!geoActive || inPlace.has(i));
   // In a country or city, list the people who work there, not their co-authors elsewhere.
-  viewPeople=rankPeople(atlas.people.filter(p=>!geoActive || (hubById[p.home] && geoMatch(hubById[p.home]))));
+  viewPeople=(leadersOnly() ? rankLeaders : rankPeople)(atlas.people.filter(p=>!geoActive || (hubById[p.home] && geoMatch(hubById[p.home]))));
   if(query) {
+    if(leadersOnly()) {
+      const listed=new Set(viewPeople.map(p=>p.id));
+      viewPeople=[...rankPeople(atlas.people.filter(p=>!listed.has(p.id) && wholeWord(p.name,query) && (!geoActive || (hubById[p.home] && geoMatch(hubById[p.home]))))),...viewPeople];
+    }
     // Exact hits first: searching "Harvard" puts Harvard above the places its co-authors work.
     const first=(items,hit)=>[...items.filter(hit),...items.filter(x=>!hit(x))];
-    viewHubs=first(viewHubs,h=>hubMatches(h.name,query));
-    viewPeople=first(viewPeople,p=>startsWord(p.name,query) || hubMatches(hubById[p.home]?.name,query));
+    viewHubs=first(viewHubs,h=>placeMatches(h,query));
+    viewPeople=first(viewPeople,p=>startsWord(p.name,query) || placeMatches(hubById[p.home],query));
   }
   $('status').textContent=`${quantity(viewPapers.length,'paper')}, ${quantity(viewHubs.length,'institution')}`;
   $('map-note').textContent=`Bigger circles ${$('rank').value==='papers' ? 'publish more papers' : 'draw more citations'}. Click one to see its people and papers.`;
@@ -270,17 +306,20 @@ function renderList() {
   writeAddress();
   $('count-hubs').textContent=fmt(viewHubs.length);$('count-people').textContent=fmt(viewPeople.length);$('count-papers').textContent=fmt(viewPapers.length);
   for(const button of document.querySelectorAll('[data-view]'))button.setAttribute('aria-pressed',String(button.dataset.view===view));
-  $('rank-part').hidden=view==='papers';
+  const choosable=view==='people' && canChooseLeaders();
+  $('who-part').hidden=!choosable;$('who-text').textContent=$('who').value==='everyone' ? 'everyone' : 'likely group leaders';
+  $('who-order').textContent=leadersOnly() && !$('search').value.trim() ? ', most papers led first' : '';
+  $('rank-part').hidden=view==='papers' || (choosable && leadersOnly());
   const all={hubs:viewHubs,people:viewPeople,papers:viewPapers.slice().sort((a,b)=>papers[b].c-papers[a].c)}[view], shown=all.slice(0,listLimit);
-  const noun={hubs:'institutions',people:'people',papers:'papers'}[view];
-  if(!all.length) { $('list').innerHTML=`<p class="empty">No ${noun} here. Try a wider choice above, or look under another heading.</p>`;return; }
+  const noun={hubs:'institutions',people:choosable && leadersOnly() ? 'group leaders' : 'people',papers:'papers'}[view];
+  if(!all.length) { $('list').innerHTML=`<p class="empty">No ${noun} here. ${noun==='group leaders' ? 'Show everyone, or try a wider choice above.' : 'Try a wider choice above, or look under another heading.'}</p>`;return; }
   $('list').innerHTML=(view==='papers' ? paperList(shown) : `<ol class="rows">${shown.map(x=>view==='hubs' ? hubButton(x) : personRow(x)).join('')}</ol>`)
     + (all.length>listLimit ? `<button type="button" class="more" id="more-rows">Show ${Math.min(40,all.length-listLimit)} more ${noun}</button>` : '');
   if($('more-rows')) $('more-rows').onclick=()=>{ const from=listLimit;listLimit+=40;renderList();$('list').querySelectorAll('li button, li a')[from]?.focus(); };
 }
 function personRow(p, inPanel = false) {
   p=p.visiblePapers ? p : personStats(p);
-  return `<li class="row"><div><button type="button" data-person="${esc(p.id)}">${esc(p.name)}</button>${selected?.kind==='hub' && selected.id===p.home && inPanel ? '' : `<small>${esc(hubById[p.home]?.name || 'Institution not recorded')}</small>`}</div><span class="numbers">${quantity(p.visibleCitations,'citation')}<small>${quantity(p.visiblePapers.length,'paper')}</small></span></li>`;
+  return `<li class="row"><div><button type="button" data-person="${esc(p.id)}">${esc(p.name)}</button>${selected?.kind==='hub' && selected.id===p.home && inPanel ? '' : `<small>${esc(hubById[p.home]?.name || 'Institution not recorded')}</small>`}</div><span class="numbers">${p.visibleLed ? `${quantity(p.visibleLed.length,'paper')} led<small>of ${fmt(p.visiblePapers.length)} ${inPanel ? 'in this atlas' : 'here'}${latest(p.visibleLed) ? `, latest ${latest(p.visibleLed)}` : ''}</small>` : `${quantity(p.visibleCitations,'citation')}<small>${quantity(p.visiblePapers.length,'paper')}</small>`}</span></li>`;
 }
 function paperList(indices) {
   return `<ol class="paper-list">${indices.map(i=>papers[i]).sort((a,b)=>b.c-a.c).map(p=>{
@@ -308,12 +347,12 @@ function openHub(id, focus=true) {
     return;
   }
   const themes=new Map();for(const i of set)for(const t of papers[i].t)themes.set(themeName(t),(themes.get(themeName(t))||0)+1);
-  const top=h.topPaper!==null ? papers[h.topPaper] : null, ranked=rankPeople(people), best=h.visiblePapers.slice().sort((a,b)=>papers[b].c-papers[a].c);
+  const top=h.topPaper!==null ? papers[h.topPaper] : null, ranked=rankPeople(people), heads=atlas.meta?.last_author_leads ? rankLeaders(people) : [], led=new Set(heads.map(p=>p.id)), others=ranked.filter(p=>!led.has(p.id)), best=h.visiblePapers.slice().sort((a,b)=>papers[b].c-papers[a].c);
   const oneAuthor=(h.topPerson?.share ?? 0)+1e-12>=.7 && h.raw>1;
   const units=[...(h.campuses || []).map(c=>[c.name,c.city].filter(Boolean).join(', ')),...h.children.map(c=>c.name)];
   showPanel(`<h2>${esc(h.name)}</h2><p class="muted">${placeName(h)}</p>
 <p>${round(h.citations)} citations across ${quantity(h.raw,'paper')}${choiceCount() ? ', with your choices above' : ''}.${top && onePaper(h) ? ` ${percent(h.topPaperShare)}% of them come from one paper, “${esc(top.title)}”.` : ''}${oneAuthor ? ` Most belong to papers by ${esc(h.topPerson.name)}.` : ''}</p>
-<h3>People</h3>${ranked.length ? firstFew(ranked,8,rows,'people') : `<p>${original.people.length ? 'Nobody listed here has a paper that fits your choices.' : 'Nobody in our list of people works here, going by their papers.'}</p>`}
+${heads.length ? `<h3>Likely group leaders</h3>${firstFew(heads,8,rows,'group leaders')}${others.length ? `<h3>Other people</h3>${firstFew(others,5,rows,'people')}` : ''}` : `<h3>People</h3>${ranked.length ? firstFew(ranked,8,rows,'people') : `<p>${original.people.length ? 'Nobody listed here has a paper that fits your choices.' : 'Nobody in our list of people works here, going by their papers.'}</p>`}`}
 <h3>Most cited papers</h3>${firstFew(best,5,paperList,'papers')}
 ${themes.size ? `<h3>Topics</h3><p>${[...themes].sort((a,b)=>b[1]-a[1]).map(([t,n])=>`${esc(t)} (${fmt(n)})`).join(', ')}</p>` : ''}
 ${units.length ? `<details class="rest"><summary>What we count as part of it</summary><ul>${units.map(u=>`<li>${esc(u)}</li>`).join('')}</ul></details>` : ''}
@@ -326,6 +365,7 @@ function openPerson(id, focus=true) {
   const coauthor=a=>`<li>${personById[a.id]?`<button type="button" data-person="${esc(a.id)}">${esc(a.name)}</button>`:esc(a.name)}, ${quantity(a.papers,'paper')} together</li>`;
   showPanel(`<h2>${esc(p.name)}</h2><p>${home?`<button type="button" data-hub="${esc(home.id)}">${esc(home.name)}</button><br>${placeName(home)}`:'Institution not recorded'}</p>
 <p>${quantity(p.citations,'citation')} across ${quantity(total,'paper')} in this atlas.${visible.visiblePapers.length<total ? ` ${quantity(visible.visiblePapers.length,'paper')} with ${quantity(visible.visibleCitations,'citation')} ${visible.visiblePapers.length===1?'fits':'fit'} your choices above.` : ''}</p>
+${p.led?.length ? `<p>They are the last author on ${fmt(p.led.length)} of these papers${latest(p.led) ? `, most recently in ${latest(p.led)}` : ''}.${leads(p) ? ' In this field that often means they lead the group.' : ''}</p>` : ''}
 <h3>Papers</h3>${visible.visiblePapers.length ? firstFew(visible.visiblePapers.slice().sort((a,b)=>papers[b].c-papers[a].c),8,paperList,'papers') : '<p>No papers match your choices.</p>'}
 ${p.coauthors.length ? `<h3>Writes with</h3><ul>${p.coauthors.map(coauthor).join('')}</ul>` : ''}
 <h3>Who has funded the work</h3>${funders.length?`<p class="muted">${fundingLabel}</p><ul>${funders.map(([f,n])=>`<li>${esc(funderById[f]?.display_name || f)}, ${quantity(n,'paper')}</li>`).join('')}</ul>`:'<p>These papers name no funder in OpenAlex. They may still have had one.</p>'}${grants.length?`<details class="rest"><summary>Grants named</summary><ul>${grants.map(g=>`<li>${esc(g.name)}, ${quantity(g.papers,'paper')}</li>`).join('')}</ul></details>`:''}
@@ -348,7 +388,7 @@ function countingText() {
 <dt>One paper, several versions</dt><dd>A working paper and its journal article count once, with the higher of the two citation counts.</dd>
 <dt>Institutions</dt><dd>When a paper’s authors come from four institutions, each gets a quarter of its citations, so an institution can have half a citation. A national body such as France’s CNRS appears as one place, at its head office, though its laboratories are spread across the country. ${quantity(c.papers_without_institutions,'paper')} ${c.papers_without_institutions===1?'names':'name'} no institution we can place, so ${c.papers_without_institutions===1?'it appears':'they appear'} in the list of papers and not on the map.</dd>
 <dt>People</dt><dd>Each author gets a paper’s full citation count. We list anyone with two papers here, or one with at least 500 citations and no more than 10 authors. Their institution is the one named most often on their papers here from the last three years they published, so it can be out of date. Many people have more than one; we show one.</dd>
-<dt>Topics</dt><dd>${m.grouped?'OpenAlex gave each paper a topic. An AI model grouped those topics and named the groups.':'OpenAlex gave each paper a topic. We show the ten biggest.'} Each paper has one topic.</dd>
+${m.last_author_leads?`<dt>Group leaders</dt><dd>In this field the head of a research group usually signs a paper last. So we call anyone who is the last author on two or more papers here a likely group leader. It is a guess. It misses people who have just started a group, or who sign elsewhere in the list, and it includes some who lead no group. Check the person’s own website before you write to them.</dd>\n`:''}<dt>Topics</dt><dd>${m.grouped?'OpenAlex gave each paper a topic. An AI model grouped those topics and named the groups.':'OpenAlex gave each paper a topic. We show the ten biggest.'} Each paper has one topic.</dd>
 <dt>Date</dt><dd>We took the data from OpenAlex on ${esc(m.data_date)}.</dd></dl>`+rules;
 }
 (async()=>{

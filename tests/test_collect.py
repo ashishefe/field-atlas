@@ -115,3 +115,7 @@ def test_link_check_matches_python_and_catches_a_miscopied_letter():
 
 def test_commas_inside_numbers_stay():
     assert run_js(core()+"console.log(JSON.stringify(cleanPhrase('50,000  generations, \"yeast\"')))")=='50,000 generations yeast'
+
+
+def test_collector_accepts_the_group_leader_setting():
+    assert run_js(core()+"console.log(JSON.stringify(validateRecipe({title:'T',search:['reef'],last_author_leads:true}).last_author_leads))") is True
